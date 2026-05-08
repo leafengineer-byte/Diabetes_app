@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Diabetes Predictor</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<main class="app-shell">
+    <section class="panel">
+        <header class="panel-header">
+            <div>
+                <p class="kicker">Health risk screening</p>
+                <h1>Diabetes Prediction</h1>
+                <p class="subhead">Fill the details below to estimate diabetes risk. This tool is for screening only and not a medical diagnosis.</p>
+            </div>
+        </header>
+
+        <form action="/predict" method="post">
+            {% set groups = [
+                {"title":"Vitals","hint":"Core measurements used by the model.", "names":["BMI","GenHlth","MentHlth","PhysHlth","DiffWalk"]},
+                {"title":"Medical history","hint":"Past conditions and checks.", "names":["HighBP","HighChol","CholCheck","Stroke","HeartDiseaseorAttack"]},
+                {"title":"Lifestyle","hint":"Habits and activity patterns.", "names":["Smoker","PhysActivity","Fruits","Veggies","HvyAlcoholConsump"]},
+                {"title":"Demographics & access","hint":"Background and healthcare access.", "names":["Sex","Age","Education","Income","AnyHealthcare","NoDocbcCost"]},
+            ] %}
+
+            <div class="groups-grid">
+                {% for group in groups %}
+                <section class="group">
+                    <div class="group-head">
+                        <h2 class="group-title">{{ group.title }}</h2>
+                        <p class="group-hint">{{ group.hint }}</p>
+                    </div>
+
+                    <div class="form-grid">
+                        {% for feature in features if feature.name in group.names %}
+                        <label class="field">
+                            <span class="field-label">{{ feature.label }}</span>
+
+                            {% if feature.type == 'yesno' %}
+                            {% set selected_value = form_values[feature.name] if form_values else feature.default|default(0) %}
+                            <select class="control" name="{{ feature.name }}" required>
+                                <option value="0" {% if selected_value == 0 %}selected{% endif %}>No</option>
+                                <option value="1" {% if selected_value == 1 %}selected{% endif %}>Yes</option>
+                            </select>
+                            {% elif feature.type == 'sex' %}
+                            {% set selected_value = form_values[feature.name] if form_values else 0 %}
+                            <select class="control" name="{{ feature.name }}" required>
+                                <option value="0" {% if selected_value == 0 %}selected{% endif %}>Female</option>
+                                <option value="1" {% if selected_value == 1 %}selected{% endif %}>Male</option>
+                            </select>
+                            {% elif feature.type == 'select' %}
+                            {% set selected_value = form_values[feature.name] if form_values else feature.default|default('') %}
+                            <select class="control" name="{{ feature.name }}" required>
+                                <option value="" disabled {% if selected_value == '' %}selected{% endif %}>Select {{ feature.label|lower }}</option>
+                                {% for option in feature.options %}
+                                <option value="{{ option.value }}" {% if selected_value == option.value %}selected{% endif %}>{{ option.label }}</option>
+                                {% endfor %}
+                            </select>
+                            {% else %}
+                            <input
+                                class="control"
+                                type="number"
+                                name="{{ feature.name }}"
+                                step="{{ feature.step|default('1') }}"
+                                min="{{ feature.min|default('') }}"
+                                max="{{ feature.max|default('') }}"
+                                placeholder="{{ feature.placeholder|default('') }}"
+                                value="{{ form_values[feature.name] if form_values else '' }}"
+                                required
+                            >
+                            {% endif %}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </section>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <button class="primary" type="submit">Predict risk</button>
+                <p class="fineprint">Your inputs stay on this page and are used to run the model prediction.</p>
+            </div>
+        </form>
+    </section>
+
+    {% if prediction_text %}
+    <section class="result-panel {{ risk_class }}">
+        <div class="result-top">
+            <p class="eyebrow">Final result</p>
+            <span class="badge badge-{{ risk_class }}">{{ prediction_text }}</span>
+        </div>
+        <p class="score">Model diabetes-risk score: <strong>{{ probability }}%</strong></p>
+        <p class="interpretation">{{ interpretation }}</p>
+
+        <h3>Why this result?</h3>
+        <ul>
+            {% for reason in explanation.reasons %}
+            <li>{{ reason }}</li>
+            {% endfor %}
+        </ul>
+
+        <div class="insights-grid">
+            <section class="insight-card risk">
+                <h3>Factors increasing risk</h3>
+                <ul>
+                    {% for item in explanation.risk_factors %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="insight-card safe">
+                <h3>Safe or protective factors</h3>
+                <ul>
+                    {% for item in explanation.safe_factors %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="insight-card warning">
+                <h3>When risk can become high</h3>
+                <ul>
+                    {% for item in explanation.high_risk_conditions %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="insight-card improve">
+                <h3>What you can improve</h3>
+                <ul>
+                    {% for item in explanation.improvement_tips %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
+        </div>
+    </section>
+    {% else %}
+    <aside class="info-panel">
+        <section class="info-card">
+            <p class="eyebrow">How it works</p>
+            <h2 class="info-title">A fast, simple screening</h2>
+            <ol class="steps">
+                <li>Enter your details on the left.</li>
+                <li>Click <strong>Predict risk</strong>.</li>
+                <li>Review the probability and key reasons.</li>
+            </ol>
+        </section>
+
+        <section class="info-card">
+            <p class="eyebrow">Tip</p>
+            <p class="tip">If you’re unsure about a value (like BMI), use the placeholder example—accuracy improves with correct inputs.</p>
+        </section>
+    </aside>
+    {% endif %}
+</main>
+
+</body>
+</html>
